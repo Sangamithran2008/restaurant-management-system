@@ -1,0 +1,588 @@
+// ============================================================================
+// Maison Doré — Prisma Schema
+// PostgreSQL (Supabase)
+// ============================================================================
+// Conventions used throughout this schema:
+//  - All primary keys are UUID strings (matches Supabase's native id type).
+//  - snake_case column/table names in the DB via @map/@@map; camelCase in
+//    the generated Prisma Client, so application code stays idiomatic TS.
+//  - Every table has createdAt/updatedAt. Tables that can be safely removed
+//    by an admin (not strictly append-only) also carry a nullable deletedAt
+//    for soft delete, so "deleted" records remain recoverable and don't
+//    break historical foreign keys (e.g. a MenuItem referenced by past
+//    OrderItems).
+//  - Money fields use Decimal(10,2) — never Float — to avoid floating point
+//    rounding errors in financial data.
+//  - Foreign keys that point at "reference" data the record should survive
+//    without (e.g. Order.userId for guest checkout) use onDelete: SetNull.
+//    Foreign keys that represent true ownership (e.g. OrderItem -> Order)
+//    use onDelete: Cascade. Foreign keys that would silently orphan
+//    financial history (e.g. MenuItem -> MenuCategory) use onDelete:
+//    Restrict, forcing an explicit admin decision instead of an accidental
+//    cascade delete.
+// ============================================================================
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // pooled connection (pgbouncer, port 6543)
+  directUrl = env("DIRECT_URL")   // direct connection (port 5432), used for migrations
+}
+
+// ============================================================================
+// ENUMS
+// ============================================================================
+
+enum UserRole {
+  SUPER_ADMIN
+  ADMIN
+  MANAGER
+  STAFF
+  CUSTOMER
+}
+
+enum ReservationStatus {
+  PENDING
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+}
+
+enum OrderStatus {
+  PENDING
+  CONFIRMED
+  PREPARING
+  READY
+  OUT_FOR_DELIVERY
+  DELIVERED
+  CANCELLED
+}
+
+enum OrderType {
+  DINE_IN
+  TAKEAWAY
+  DELIVERY
+}
+
+enum PaymentProvider {
+  RAZORPAY
+  UPI
+  CARD
+  CASH_ON_DELIVERY
+}
+
+enum PaymentStatus {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+  PARTIALLY_REFUNDED
+}
+
+enum DiscountType {
+  PERCENTAGE
+  FIXED
+}
+
+enum NotificationChannel {
+  EMAIL
+  SMS
+  WHATSAPP
+}
+
+enum NotificationStatus {
+  PENDING
+  SENT
+  FAILED
+}
+
+enum ContactMessageStatus {
+  NEW
+  READ
+  REPLIED
+  ARCHIVED
+}
+
+// ============================================================================
+// USERS & ACCESS CONTROL
+// ============================================================================
+
+/// Public profile row mirroring a Supabase `auth.users` record.
+/// id is NOT auto-generated here — it is the same UUID Supabase Auth
+/// assigns on signup, inserted via a Postgres trigger (see Phase 3/4:
+/// `handle_new_user()` trigger) or by the server-side Supabase client
+/// immediately after signup. This keeps auth and profile data in sync
+/// without duplicating credential storage in our own schema.
+model User {
+  id            String    @id
+  email         String    @unique
+  phone         String?   @unique
+  name          String?
+  avatarUrl     String?   @map("avatar_url")
+  role          UserRole  @default(CUSTOMER)
+  isActive      Boolean   @default(true) @map("is_active")
+  emailVerified Boolean   @default(false) @map("email_verified")
+  lastLoginAt   DateTime? @map("last_login_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+  deletedAt     DateTime? @map("deleted_at")
+
+  reservations Reservation[]
+  orders       Order[]
+  reviews      Review[]
+  auditLogs    AuditLog[]
+
+  @@index([role])
+  @@index([deletedAt])
+  @@map("users")
+}
+
+// ============================================================================
+// MENU
+// ============================================================================
+
+model MenuCategory {
+  id          String    @id @default(uuid())
+  name        String
+  slug        String    @unique
+  description String?
+  sortOrder   Int       @default(0) @map("sort_order")
+  isActive    Boolean   @default(true) @map("is_active")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  items MenuItem[]
+
+  @@index([isActive, sortOrder])
+  @@map("menu_categories")
+}
+
+model MenuItem {
+  id          String    @id @default(uuid())
+  categoryId  String    @map("category_id")
+  name        String
+  slug        String    @unique
+  description String
+  price       Decimal   @db.Decimal(10, 2)
+  imageUrl    String?   @map("image_url") // Supabase Storage path, see note below
+  isVeg       Boolean   @default(true) @map("is_veg")
+  spiceLevel  Int       @default(0) @map("spice_level") // 0-3, validated in Zod schema
+  isPopular   Boolean   @default(false) @map("is_popular")
+  isAvailable Boolean   @default(true) @map("is_available")
+  tags        String[]  @default([])
+  sortOrder   Int       @default(0) @map("sort_order")
+  createdAt   DateTime  @default(now()) @map("created_at")
+  updatedAt   DateTime  @updatedAt @map("updated_at")
+  deletedAt   DateTime? @map("deleted_at")
+
+  category   MenuCategory @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  orderItems OrderItem[]
+
+  @@index([categoryId])
+  @@index([isAvailable, isPopular])
+  @@index([deletedAt])
+  @@map("menu_items")
+}
+
+// ============================================================================
+// GALLERY, CHEFS, TIMELINE, AWARDS  (content/CMS-style tables)
+// ============================================================================
+
+model GalleryImage {
+  id        String    @id @default(uuid())
+  imageUrl  String    @map("image_url")
+  altText   String    @map("alt_text")
+  category  String    // "Food" | "Restaurant" | "Kitchen" | "Staff" | "Events"
+  span      String    @default("normal") // "normal" | "tall" | "wide" — layout hint for the existing masonry grid
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@index([category, isActive, sortOrder])
+  @@map("gallery_images")
+}
+
+model Chef {
+  id        String    @id @default(uuid())
+  name      String
+  role      String
+  bio       String
+  imageUrl  String?   @map("image_url")
+  sortOrder Int       @default(0) @map("sort_order")
+  isActive  Boolean   @default(true) @map("is_active")
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  @@index([isActive, sortOrder])
+  @@map("chefs")
+}
+
+model TimelineEvent {
+  id          String   @id @default(uuid())
+  year        String
+  title       String
+  description String
+  sortOrder   Int      @default(0) @map("sort_order")
+  isActive    Boolean  @default(true) @map("is_active")
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, sortOrder])
+  @@map("timeline_events")
+}
+
+model Award {
+  id        String   @id @default(uuid())
+  title     String
+  year      String
+  imageUrl  String?  @map("image_url")
+  sortOrder Int      @default(0) @map("sort_order")
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@index([isActive, sortOrder])
+  @@map("awards")
+}
+
+// ============================================================================
+// REVIEWS
+// ============================================================================
+
+model Review {
+  id         String    @id @default(uuid())
+  userId     String?   @map("user_id") // nullable: guest reviews are allowed
+  name       String
+  email      String?
+  avatarUrl  String?   @map("avatar_url")
+  rating     Int       // 1-5, enforced in Zod at the API boundary
+  occasion   String?
+  comment    String
+  isApproved Boolean   @default(false) @map("is_approved") // admin moderation gate (FR: Reviews > Admin approval)
+  isFeatured Boolean   @default(false) @map("is_featured")
+  createdAt  DateTime  @default(now()) @map("created_at")
+  updatedAt  DateTime  @updatedAt @map("updated_at")
+  deletedAt  DateTime? @map("deleted_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([isApproved, isFeatured])
+  @@index([rating])
+  @@index([userId])
+  @@map("reviews")
+}
+
+// ============================================================================
+// OFFERS / PROMOTIONS
+// ============================================================================
+
+model Offer {
+  id            String       @id @default(uuid())
+  title         String
+  tag           String?      // small badge text, e.g. "Limited", "Signature Experience"
+  description   String
+  code          String       @unique
+  detail        String?      // fine print shown on the offer card
+  imageUrl      String?      @map("image_url")
+  discountType  DiscountType @default(PERCENTAGE) @map("discount_type")
+  discountValue Decimal      @db.Decimal(10, 2) @map("discount_value")
+  isFeatured    Boolean      @default(false) @map("is_featured")
+  isActive      Boolean      @default(true) @map("is_active")
+  validFrom     DateTime?    @map("valid_from")
+  validTo       DateTime?    @map("valid_to")
+  usageLimit    Int?         @map("usage_limit")
+  usedCount     Int          @default(0) @map("used_count")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  updatedAt     DateTime     @updatedAt @map("updated_at")
+  deletedAt     DateTime?    @map("deleted_at")
+
+  orders Order[]
+
+  @@index([isActive, code])
+  @@index([validFrom, validTo])
+  @@map("offers")
+}
+
+// ============================================================================
+// RESERVATIONS
+// ============================================================================
+
+/// Phase 5 addition. A physical table an admin can configure — added so
+/// availability checking has a real capacity model instead of a hardcoded
+/// number. Assignment is single-table-per-reservation (the smallest table
+/// that fits the party); combining multiple tables for one large party is
+/// a possible future enhancement, not implemented here.
+model RestaurantTable {
+  id        String   @id @default(uuid())
+  label     String   @unique // e.g. "T1", "Patio 3", "Private Room A"
+  capacity  Int      // max guests this table seats
+  location  String?  // "Indoor" | "Patio" | "Private Room" — free text, matches GalleryImage.category's convention
+  isActive  Boolean  @default(true) @map("is_active")
+  sortOrder Int      @default(0) @map("sort_order")
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  reservations Reservation[]
+
+  @@index([isActive, capacity])
+  @@map("restaurant_tables")
+}
+
+model Reservation {
+  id              String            @id @default(uuid())
+  userId          String?           @map("user_id") // nullable: guest reservations are allowed
+  tableId         String?           @map("table_id") // assigned by the availability check at creation time; null until assigned or if no table model in use yet
+  name            String
+  phone           String
+  email           String
+  guests          Int
+  date            DateTime          @db.Date
+  time            String            // stored as "7:30 PM" to match the existing UI's fixed time-slot list
+  specialRequest  String?           @map("special_request")
+  status          ReservationStatus @default(PENDING)
+  confirmedAt     DateTime?         @map("confirmed_at")
+  cancelledReason String?           @map("cancelled_reason")
+  createdAt       DateTime          @default(now()) @map("created_at")
+  updatedAt       DateTime          @updatedAt @map("updated_at")
+  deletedAt       DateTime?         @map("deleted_at")
+
+  user  User?            @relation(fields: [userId], references: [id], onDelete: SetNull)
+  table RestaurantTable? @relation(fields: [tableId], references: [id], onDelete: SetNull)
+
+  @@index([date, time])
+  @@index([status])
+  @@index([email])
+  @@index([userId])
+  @@index([tableId])
+  @@map("reservations")
+}
+
+// ============================================================================
+// ORDERING
+// ============================================================================
+
+model Order {
+  id          String      @id @default(uuid())
+  orderNumber String      @unique @map("order_number") // human-readable, e.g. "MD-20260702-0007"
+  userId      String?     @map("user_id") // nullable: guest checkout is allowed
+  offerId     String?     @map("offer_id")
+
+  type   OrderType   @default(DELIVERY)
+  status OrderStatus @default(PENDING)
+
+  customerName  String  @map("customer_name")
+  customerPhone String  @map("customer_phone")
+  customerEmail String  @map("customer_email")
+
+  deliveryAddress String?   @map("delivery_address") // null for TAKEAWAY / DINE_IN
+  scheduledFor    DateTime? @map("scheduled_for")     // future order scheduling
+
+  subtotal       Decimal @db.Decimal(10, 2)
+  taxAmount      Decimal @default(0) @db.Decimal(10, 2) @map("tax_amount")
+  deliveryCharge Decimal @default(0) @db.Decimal(10, 2) @map("delivery_charge")
+  discountAmount Decimal @default(0) @db.Decimal(10, 2) @map("discount_amount")
+  totalAmount    Decimal @db.Decimal(10, 2) @map("total_amount")
+
+  notes String?
+
+  createdAt DateTime  @default(now()) @map("created_at")
+  updatedAt DateTime  @updatedAt @map("updated_at")
+  deletedAt DateTime? @map("deleted_at")
+
+  user     User?       @relation(fields: [userId], references: [id], onDelete: SetNull)
+  offer    Offer?      @relation(fields: [offerId], references: [id], onDelete: SetNull)
+  items    OrderItem[]
+  payments Payment[]
+
+  @@index([status])
+  @@index([userId])
+  @@index([createdAt])
+  @@index([orderNumber])
+  @@map("orders")
+}
+
+model OrderItem {
+  id                  String   @id @default(uuid())
+  orderId             String   @map("order_id")
+  menuItemId          String?  @map("menu_item_id") // nullable so a later menu-item deletion never breaks order history
+  itemName            String   @map("item_name")     // snapshot of MenuItem.name at time of order
+  itemPrice           Decimal  @db.Decimal(10, 2) @map("item_price") // snapshot of MenuItem.price at time of order
+  quantity            Int
+  subtotal            Decimal  @db.Decimal(10, 2)
+  specialInstructions String?  @map("special_instructions")
+  createdAt           DateTime @default(now()) @map("created_at")
+
+  order    Order     @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  menuItem MenuItem? @relation(fields: [menuItemId], references: [id], onDelete: SetNull)
+
+  @@index([orderId])
+  @@index([menuItemId])
+  @@map("order_items")
+}
+
+/// One row per payment attempt/webhook event, not one row per order — an
+/// order can have multiple Payment rows (e.g. a failed attempt followed by
+/// a successful retry, or a later refund). This is the extension point
+/// Razorpay/UPI integration plugs into without touching the Order model.
+model Payment {
+  id      String @id @default(uuid())
+  orderId String @map("order_id")
+
+  provider PaymentProvider
+  status   PaymentStatus   @default(PENDING)
+
+  amount   Decimal @db.Decimal(10, 2)
+  currency String  @default("INR")
+
+  providerOrderId   String? @map("provider_order_id")   // e.g. Razorpay order_id
+  providerPaymentId String? @map("provider_payment_id") // e.g. Razorpay payment_id
+  providerSignature String? @map("provider_signature")  // for webhook signature verification
+  rawResponse       Json?   @map("raw_response")         // full gateway payload for auditing/debugging
+  failureReason     String? @map("failure_reason")
+
+  createdAt DateTime @default(now()) @map("created_at")
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@index([status])
+  @@index([providerOrderId])
+  @@map("payments")
+}
+
+// ============================================================================
+// CONTACT & NEWSLETTER
+// ============================================================================
+
+model ContactMessage {
+  id        String               @id @default(uuid())
+  name      String
+  email     String
+  phone     String?
+  subject   String
+  message   String
+  status    ContactMessageStatus @default(NEW)
+  readAt    DateTime?            @map("read_at")
+  repliedAt DateTime?            @map("replied_at")
+  createdAt DateTime             @default(now()) @map("created_at")
+  updatedAt DateTime             @updatedAt @map("updated_at")
+  deletedAt DateTime?            @map("deleted_at")
+
+  @@index([status])
+  @@index([createdAt])
+  @@map("contact_messages")
+}
+
+model NewsletterSubscriber {
+  id             String    @id @default(uuid())
+  email          String    @unique
+  isActive       Boolean   @default(true) @map("is_active")
+  subscribedAt   DateTime  @default(now()) @map("subscribed_at")
+  unsubscribedAt DateTime? @map("unsubscribed_at")
+
+  @@index([isActive])
+  @@map("newsletter_subscribers")
+}
+
+// ============================================================================
+// SETTINGS  (single-row configuration table)
+// ============================================================================
+
+/// This table is intentionally designed to hold exactly one row. The
+/// application layer always reads/writes via a fixed well-known id
+/// ("00000000-0000-0000-0000-000000000001") rather than querying "the
+/// first row," which avoids ambiguity if a second row is ever accidentally
+/// inserted. See Phase 2 write-up for the optional CHECK-constraint variant
+/// that enforces this at the database level.
+model Settings {
+  id String @id @default(uuid())
+
+  // Identity
+  restaurantName String  @map("restaurant_name")
+  tagline        String?
+  description    String?
+  logoUrl        String? @map("logo_url")
+  faviconUrl     String? @map("favicon_url")
+
+  // Contact
+  address        String
+  phone          String
+  email          String
+  whatsappNumber String? @map("whatsapp_number")
+
+  // Structured / flexible blocks — deliberately JSON so new fields
+  // (e.g. a new social platform, a new theme token) never require a
+  // migration, only an application-level type update.
+  openingHours  Json  @map("opening_hours")  // [{ day: string, time: string }]
+  socialLinks   Json  @map("social_links")   // { instagram?, facebook?, twitter?, youtube? }
+  themeSettings Json? @map("theme_settings") // { primaryColor?, goldColor?, fontHeading?, fontBody? }
+  seoSettings   Json? @map("seo_settings")   // { defaultTitle?, defaultDescription?, ogImage?, keywords?: string[] }
+
+  // Commerce
+  currency        String  @default("USD")
+  taxPercentage   Decimal @default(0) @db.Decimal(5, 2) @map("tax_percentage")
+  deliveryCharge  Decimal @default(0) @db.Decimal(10, 2) @map("delivery_charge")
+  minOrderAmount  Decimal @default(0) @db.Decimal(10, 2) @map("min_order_amount")
+
+  updatedAt DateTime @updatedAt @map("updated_at")
+  updatedBy String?  @map("updated_by")
+
+  @@map("settings")
+}
+
+// ============================================================================
+// AUDIT LOG & NOTIFICATIONS
+// ============================================================================
+
+/// Immutable-by-convention log of privileged admin actions, satisfying the
+/// SRS Security Requirement SEC-09 (auditability). No update/delete is ever
+/// performed against this table from application code.
+model AuditLog {
+  id         String   @id @default(uuid())
+  actorId    String?  @map("actor_id") // nullable: system-initiated actions have no human actor
+  action     String                     // e.g. "MENU_ITEM_UPDATED", "RESERVATION_CANCELLED"
+  entityType String   @map("entity_type") // e.g. "MenuItem", "Reservation"
+  entityId   String?  @map("entity_id")
+  metadata   Json?                      // before/after diff or extra context
+  ipAddress  String?  @map("ip_address")
+  createdAt  DateTime @default(now()) @map("created_at")
+
+  actor User? @relation(fields: [actorId], references: [id], onDelete: SetNull)
+
+  @@index([entityType, entityId])
+  @@index([actorId])
+  @@index([createdAt])
+  @@map("audit_logs")
+}
+
+/// Tracks every outbound email/SMS/WhatsApp send attempt so notification
+/// delivery is observable and retryable. This is the extension point for
+/// Resend/SendGrid (EMAIL) and the WhatsApp Cloud API (WHATSAPP) in a later
+/// phase — no schema change needed when those providers are wired in.
+model NotificationLog {
+  id           String              @id @default(uuid())
+  channel      NotificationChannel
+  recipient    String
+  subject      String?
+  template     String?              // e.g. "reservation_confirmation", "order_status_update"
+  status       NotificationStatus  @default(PENDING)
+  provider     String?              // "resend" | "sendgrid" | "twilio" | "whatsapp-cloud-api"
+  providerRef  String?              @map("provider_ref")
+  payload      Json?
+  errorMessage String?              @map("error_message")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  sentAt       DateTime?           @map("sent_at")
+
+  @@index([channel, status])
+  @@index([recipient])
+  @@index([createdAt])
+  @@map("notification_logs")
+}
