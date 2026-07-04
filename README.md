@@ -1,175 +1,276 @@
-# 🍽️ Restaurant Management System
+# 🍽️ Maison Doré – Full Stack Restaurant Management System
 
-A modern, enterprise-grade Restaurant Management System designed to provide customers with a seamless dining experience while giving restaurant administrators powerful management tools.
+A modern, enterprise-style Restaurant Management System built with **Next.js 16**, **React 19**, **TypeScript**, **Prisma**, **Supabase**, and **PostgreSQL**.
 
----
-
-## 🚀 Overview
-
-This project is built using modern web technologies and follows a scalable software architecture suitable for real-world restaurant businesses.
-
-The application provides:
-
-- Premium Restaurant Website
-- Online Table Reservation
-- Dynamic Food Menu
-- Online Ordering System
-- Customer Authentication
-- Admin Dashboard
-- Offer Management
-- Review Management
-- Contact Management
-- SEO Optimization
-- Responsive Design
+The project provides a complete digital solution for restaurant operations, including a customer-facing website, authentication, reservation management, contact management, dynamic menu system, and an expanding admin dashboard.
 
 ---
 
-## ✨ Features
+## 🚀 Features
 
-### Customer
+### 🌐 Customer Website
 
-- Home Page
-- About Us
-- Food Menu
-- Gallery
-- Online Reservation
-- Online Ordering
-- Reviews
-- Contact Page
-- Newsletter Subscription
-- Authentication
-- Order History
+* Responsive modern UI
+* Home, About, Gallery, Menu, Reviews, Offers
+* Reservation Booking
+* Contact Form
+* User Authentication
+* Account Management
+* Dynamic Menu
+* Individual Dish Pages
+* Shopping Cart (Client-side)
 
-### Admin
+### 🔐 Authentication
 
-- Dashboard
-- Manage Menu
-- Manage Categories
-- Manage Reservations
-- Manage Orders
-- Manage Reviews
-- Manage Offers
-- Manage Gallery
-- Manage Contact Messages
-- Manage Newsletter Subscribers
+* User Registration
+* Login
+* Forgot Password
+* Reset Password
+* Protected Routes
+* Role-Based Access Control (RBAC)
 
----
+### 🗄️ Database
 
-## 🛠️ Technology Stack
+Powered by Prisma + PostgreSQL.
 
-### Frontend
+Core entities include:
 
-- Next.js 16
-- React 19
-- TypeScript
-- Tailwind CSS v4
-- shadcn/ui
-- Framer Motion
+* Users
+* Profiles
+* Reservations
+* Contact Messages
+* Menu Categories
+* Menu Items
+* Offers
+* Reviews
+* Newsletter
+* Orders
+* Order Items
+* Payments
+* Audit Logs
 
-### Backend
+### ⚙️ Admin Features
 
-- Supabase
-- PostgreSQL
-- Prisma ORM
-- Server Actions
-
-### Authentication
-
-- Supabase Auth
-- Role-Based Access Control (RBAC)
-
-### Database
-
-- PostgreSQL
-- Prisma ORM
-
-### Storage
-
-- Supabase Storage
+* Reservation Management
+* Contact Management
+* Offers Management
+* Protected Admin Routes
+* Audit Logging
+* Server Actions
 
 ---
 
-## 📂 Project Structure
+# 🛠️ Tech Stack
+
+## Frontend
+
+* Next.js 16 (App Router)
+* React 19
+* TypeScript
+* Tailwind CSS v4
+* shadcn/ui
+
+## Backend
+
+* Next.js Server Actions
+* Prisma ORM
+* PostgreSQL
+* Supabase Authentication
+* Supabase Storage
+
+## Validation & Forms
+
+* React Hook Form
+* Zod
+
+---
+
+# 📂 Project Structure
 
 ```text
 app/
+actions/
 components/
-contexts/
+hooks/
 lib/
 prisma/
 public/
 supabase/
-docs/
+types/
 ```
 
 ---
 
-## 🔒 User Roles
+# 🏗️ Architecture
 
-- Super Admin
-- Admin
-- Manager
-- Staff
-- Customer
-
----
-
-## 📋 Current Development Status
-
-- ✅ Requirements Analysis
-- ✅ Software Requirement Specification
-- ✅ System Architecture
-- ✅ Premium UI/UX
-- ✅ Frontend Development
-- ✅ Database Design
-- ✅ Supabase Integration
-- ✅ Authentication
-- 🚧 Reservation Backend
-- ⏳ Contact Backend
-- ⏳ Online Ordering
-- ⏳ Admin Dashboard
-- ⏳ SEO & Deployment
+```text
+Client UI
+      │
+      ▼
+Next.js App Router
+      │
+      ▼
+Server Actions
+      │
+      ▼
+Business Logic
+      │
+      ▼
+Prisma ORM
+      │
+      ▼
+PostgreSQL (Supabase)
+```
 
 ---
 
-## 🚀 Getting Started
+# 🔒 Security
+
+* Role-Based Access Control (RBAC)
+* Supabase Authentication
+* Server-side Authorization
+* Zod Validation
+* Prisma ORM
+* Audit Logging
+* Protected Admin Routes
+* Row Level Security (RLS)
+
+---
+
+# 📊 Current Progress
+
+| Module               | Status        |
+| -------------------- | ------------- |
+| Requirements         | ✅ Complete    |
+| UI/UX Design         | ✅ Complete    |
+| Frontend Development | ✅ Complete    |
+| Database Design      | ✅ Complete    |
+| Supabase Integration | ✅ Complete    |
+| Authentication       | ✅ Complete    |
+| Reservation Module   | ✅ Complete    |
+| Contact Module       | ✅ Complete    |
+| Dynamic Menu         | ✅ Complete    |
+| Offers Management    | ✅ Complete    |
+| Shopping Cart        | ✅ Client-side |
+| Online Ordering      | 🚧 Planned    |
+| Payment Integration  | 🚧 Planned    |
+| Order Management     | 🚧 Planned    |
+| Reviews Backend      | 🚧 Planned    |
+| Newsletter Backend   | 🚧 Planned    |
+| Admin Dashboard      | 🚧 Planned    |
+| SEO & Optimization   | 🚧 Planned    |
+| Automated Testing    | 🚧 Planned    |
+
+---
+
+# ⚡ Getting Started
+
+## Clone Repository
 
 ```bash
-git clone https://github.com/YOUR_USERNAME/restaurant-management-system.git
+git clone <repository-url>
 
-cd restaurant-management-system
+cd restaurant-management
+```
 
+## Install Dependencies
+
+```bash
 npm install
+```
 
+## Configure Environment
+
+Create a `.env.local` file:
+
+```env
+DATABASE_URL=
+
+DIRECT_URL=
+
+NEXT_PUBLIC_SUPABASE_URL=
+
+NEXT_PUBLIC_SUPABASE_ANON_KEY=
+
+SUPABASE_SERVICE_ROLE_KEY=
+```
+
+## Generate Prisma Client
+
+```bash
+npx prisma generate
+```
+
+## Seed Database
+
+```bash
+npx prisma db seed
+```
+
+## Run Development Server
+
+```bash
 npm run dev
 ```
 
 ---
 
-## 📌 Future Enhancements
+# 📦 Available Scripts
 
-- Razorpay Integration
-- WhatsApp Notifications
-- Email Notifications
-- Multi-Branch Support
-- Loyalty Program
-- Analytics Dashboard
-- AI-Based Food Recommendations
-
----
-
-## 📄 License
-
-This project is developed for educational and portfolio purposes.
+```bash
+npm run dev
+npm run build
+npm run start
+npm run lint
+npx prisma generate
+npx prisma migrate dev
+npx prisma db seed
+```
 
 ---
 
-## 👨‍💻 Author
+# 🎯 Roadmap
+
+### ✅ Completed
+
+* Authentication
+* Reservation Backend
+* Contact Backend
+* Dynamic Menu
+* Offers Management
+
+### 🚧 Upcoming
+
+* Online Ordering
+* Checkout Flow
+* Payment Gateway Integration
+* Order Tracking
+* Reviews Backend
+* Newsletter Backend
+* Complete Admin Dashboard
+* Analytics Dashboard
+* SEO Enhancements
+* Automated Testing
+* Production Deployment
+
+---
+
+# 🤝 Contributing
+
+Contributions, suggestions, and improvements are welcome. Feel free to fork the repository, open issues, or submit pull requests.
+
+---
+
+# 📄 License
+
+This project is created for educational, learning, and portfolio purposes.
+
+---
+
+## 👨‍💻 Developed By
 
 **Sangamithran S**
 
-Full Stack Web Developer
+Full Stack Developer | AI Enthusiast | Engineering Student
 
-GitHub: https://github.com/mithran1803
-
-LinkedIn:https://www.linkedin.com/in/sangamithran-s-534518388?utm_source=share_via&utm_content=profile&utm_medium=member_android
+Building scalable, production-ready web applications using modern technologies.
